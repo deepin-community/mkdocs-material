@@ -1,5 +1,5 @@
 <!--
-  Copyright (c) 2016-2023 Martin Donath <martin.donath@squidfunk.com>
+  Copyright (c) 2016-2025 Martin Donath <martin.donath@squidfunk.com>
 
   Permission is hereby granted, free of charge, to any person obtaining a copy
   of this software and associated documentation files (the "Software"), to
@@ -42,17 +42,23 @@
 {% macro render_content(nav_item, ref = nav_item) %}
 
   <!-- Navigation link icon -->
-  {% if nav_item.is_page and nav_item.meta.icon %}
+  {% if nav_item.meta and nav_item.meta.icon %}
     {% include ".icons/" ~ nav_item.meta.icon ~ ".svg" %}
   {% endif %}
 
   <!-- Navigation link title -->
   <span class="md-ellipsis">
     {{ ref.title }}
+
+    <!-- Navigation link subtitle -->
+    {% if nav_item.meta and nav_item.meta.subtitle %}
+      <br />
+      <small>{{ nav_item.meta.subtitle }}</small>
+    {% endif %}
   </span>
 
   <!-- Navigation link status -->
-  {% if nav_item.is_page and nav_item.meta.status %}
+  {% if nav_item.meta and nav_item.meta.status %}
     {{ render_status(nav_item, nav_item.meta.status) }}
   {% endif %}
 {% endmacro %}
@@ -87,6 +93,13 @@
     {% set class = class ~ " md-nav__item--active" %}
   {% endif %}
 
+  <!-- Determine active page for paginated views -->
+  {% if nav_item.pages %}
+    {% if page in nav_item.pages %}
+      {% set nav_item = page %}
+    {% endif %}
+  {% endif %}
+
   <!-- Navigation item with nested items -->
   {% if nav_item.children %}
 
@@ -100,27 +113,52 @@
       {% endfor %}
     {% endif %}
 
-    <!-- Determine whether to render item as a section -->
-    {% if "navigation.sections" in features and level == 1 + (
-      "navigation.tabs" in features
-    ) %}
-      {% set class = class ~ " md-nav__item--section" %}
+    <!-- Navigation tabs -->
+    {% if "navigation.tabs" in features %}
 
-    <!-- Determine whether to prune inactive item -->
-    {% elif not nav_item.active and "navigation.prune" in features %}
-      {% set class = class ~ " md-nav__item--pruned" %}
-      {% set prune = true %}
+      <!-- Render 1st level active item as section -->
+      {% if level == 1 and nav_item.active %}
+        {% set class = class ~ " md-nav__item--section" %}
+        {% set is_section = true %}
+      {% endif %}
+
+      <!-- Navigation tabs + sections -->
+      {% if "navigation.sections" in features %}
+
+        <!-- Render 2nd level items with nested items as sections -->
+        {% if level == 2 and nav_item.parent.active %}
+          {% set class = class ~ " md-nav__item--section" %}
+          {% set is_section = true %}
+        {% endif %}
+      {% endif %}
+
+    <!-- Navigation sections -->
+    {% elif "navigation.sections" in features %}
+
+      <!-- Render 1st level items with nested items as sections -->
+      {% if level == 1 %}
+        {% set class = class ~ " md-nav__item--section" %}
+        {% set is_section = true %}
+      {% endif %}
+    {% endif %}
+
+    <!-- Navigation pruning -->
+    {% if "navigation.prune" in features %}
+
+      <!-- Prune item if it is not a section and not active -->
+      {% if not is_section and not nav_item.active %}
+        {% set class = class ~ " md-nav__item--pruned" %}
+        {% set is_pruned = true %}
+      {% endif %}
     {% endif %}
 
     <!-- Nested navigation item -->
     <li class="{{ class }} md-nav__item--nested">
-      {% if not prune %}
-        {% set expanded = "navigation.expand" in features %}
-        {% set active = nav_item.active or expanded %}
+      {% if not is_pruned %}
+        {% set checked = "checked" if nav_item.active %}
 
         <!-- Determine checked and indeterminate state -->
-        {% set checked = "checked" if nav_item.active %}
-        {% if expanded and not checked %}
+        {% if "navigation.expand" in features and not checked %}
           {% set indeterminate = "md-toggle--indeterminate" %}
         {% endif %}
 
@@ -134,11 +172,12 @@
 
         <!-- Toggle to expand nested items -->
         {% if not indexes %}
+          {% set tabindex = "0" if not is_section %}
           <label
             class="md-nav__link"
             for="{{ path }}"
             id="{{ path }}_label"
-            tabindex="0"
+            tabindex="{{ tabindex }}"
           >
             {{ render_content(nav_item) }}
             <span class="md-nav__icon md-icon"></span>
@@ -158,7 +197,13 @@
 
             <!-- Only render toggle if there's at least one more page -->
             {% if nav_item.children | length > 1 %}
-              <label class="md-nav__link {{ class }}" for="{{ path }}">
+              {% set tabindex = "0" if not is_section %}
+              <label
+                class="md-nav__link {{ class }}"
+                for="{{ path }}"
+                id="{{ path }}_label"
+                tabindex="{{ tabindex }}"
+              >
                 <span class="md-nav__icon md-icon"></span>
               </label>
             {% endif %}

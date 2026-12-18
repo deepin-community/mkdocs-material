@@ -1,5 +1,5 @@
 ////
-/// Copyright (c) 2016-2023 Martin Donath <martin.donath@squidfunk.com>
+/// Copyright (c) 2016-2025 Martin Donath <martin.donath@squidfunk.com>
 ///
 /// Permission is hereby granted, free of charge, to any person obtaining a
 /// copy of this software and associated documentation files (the "Software"),
@@ -75,6 +75,7 @@ kbd {
 .md-typeset {
   font-size: px2rem(16px);
   line-height: 1.6;
+  overflow-wrap: break-word;
   color-adjust: exact;
 
   // [print]: We'll use a smaller `font-size` for printing, so code examples
@@ -146,6 +147,11 @@ kbd {
   // Headline on level 5
   h5 {
     text-transform: uppercase;
+
+    // Don't uppercase code blocks
+    code {
+      text-transform: none;
+    }
   }
 
   // Horizontal separator
@@ -180,11 +186,6 @@ kbd {
     code {
       color: currentcolor;
       transition: background-color 125ms;
-    }
-
-    // Strong text
-    strong {
-      color: currentcolor;
     }
 
     // Show outline for keyboard devices
@@ -238,11 +239,11 @@ kbd {
       overflow: auto;
       word-break: normal;
       touch-action: auto;
+      scrollbar-color: var(--md-default-fg-color--lighter) transparent;
+      scrollbar-width: thin;
       outline-color: var(--md-accent-fg-color);
       box-shadow: none;
       box-decoration-break: slice;
-      scrollbar-width: thin;
-      scrollbar-color: var(--md-default-fg-color--lighter) transparent;
 
       // Code block on hover
       &:hover {
@@ -296,24 +297,6 @@ kbd {
     text-decoration: none;
     cursor: help;
     border-bottom: px2rem(1px) dotted var(--md-default-fg-color--light);
-
-    // Show tooltip for touch devices
-    @media (hover: none) {
-
-      // Tooltip
-      &[title]:is(:focus, :hover)::after {
-        position: absolute;
-        inset-inline: px2rem(16px);
-        padding: px2rem(4px) px2rem(6px);
-        margin-top: 2em;
-        font-size: px2rem(14px);
-        color: var(--md-default-bg-color);
-        content: attr(title);
-        background-color: var(--md-default-fg-color);
-        border-radius: px2rem(2px);
-        box-shadow: var(--md-shadow-z3);
-      }
-    }
   }
 
   // Small text
@@ -327,11 +310,6 @@ kbd {
     margin-inline-start: px2em(1px, 12.8px);
   }
 
-  // Strong text
-  strong {
-    color: var(--md-typeset-strong-color);
-  }
-
   // Blockquotes, possibly nested
   blockquote {
     padding-inline-start: px2rem(12px);
@@ -343,6 +321,12 @@ kbd {
   // Unordered list
   ul {
     list-style-type: disc;
+
+    // Hack: allow to override `list-style-type` via `type`, without breaking
+    // compatibility for explicitly setting it in CSS - see https://t.ly/izJyH
+    &[type] {
+      list-style-type: revert-layer;
+    }
   }
 
   // Unordered and ordered list
@@ -356,14 +340,30 @@ kbd {
       display: flow-root;
     }
 
-    // Nested ordered list
+    // 2nd layer nested ordered list
     ol {
       list-style-type: lower-alpha;
 
-      // Triply nested ordered list
+      // 3rd layer nested ordered list
       ol {
         list-style-type: lower-roman;
+
+        // 4th layer nested ordered list
+        ol {
+          list-style-type: upper-alpha;
+
+          // 5th layer nested ordered list
+          ol {
+            list-style-type: upper-roman;
+          }
+        }
       }
+    }
+
+    // Hack: allow to override `list-style-type` via `type`, without breaking
+    // compatibility for explicitly setting it in CSS - see https://t.ly/izJyH
+    &[type] {
+      list-style-type: revert-layer;
     }
 
     // List element
@@ -436,6 +436,7 @@ kbd {
     // Figure images
     img {
       display: block;
+      margin: 0 auto;
     }
   }
 
@@ -542,10 +543,10 @@ kbd {
       margin-inline-start: 0.5em;
       vertical-align: text-bottom;
       content: "";
-      transition: background-color 125ms;
       mask-image: var(--md-typeset-table-sort-icon);
       mask-repeat: no-repeat;
       mask-size: contain;
+      transition: background-color 125ms;
     }
 
     // Show sort icon on hover

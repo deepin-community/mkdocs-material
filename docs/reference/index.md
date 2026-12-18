@@ -95,6 +95,7 @@ icon: material/emoticon-happy # (1)!
 
 <!-- md:version 9.2.0 -->
 <!-- md:flag experimental -->
+<!-- md:example page-status -->
 
 A status can be assigned to each page, which is then displayed as part of the
 navigation sidebar. First, associate a status identifier with a description by
@@ -129,15 +130,21 @@ status: new
 ...
 ```
 
-The following status identifiers are currently supported:
+The following status identifiers are already defined:
 
 - :material-alert-decagram: – `new`
 - :material-trash-can: – `deprecated`
 
+You can define a custom page status this way but if you want it to
+have an icon other than the default one you need to also configure
+that in your `extra.css`. We have an [example for a custom
+page status] to get you started.
+
+[example for a custom page status]: https://mkdocs-material.github.io/examples/page-status/
+
 ### Setting the page `subtitle`
 
-<!-- md:sponsors -->
-<!-- md:version insiders-4.25.0 -->
+<!-- md:version 9.6.0 -->
 <!-- md:flag experimental -->
 
 Each page can define a subtitle, which is then rendered below the title as part

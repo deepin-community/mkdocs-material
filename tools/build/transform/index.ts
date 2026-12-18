@@ -104,6 +104,7 @@ export function transformStyle(
       "node_modules/material-design-color",
       "node_modules/material-shadows"
     ],
+    silenceDeprecations: ["global-builtin", "import"],
     sourceMap: true
   })))
     .pipe(
@@ -171,7 +172,6 @@ export function transformScript(
     write: false,
     bundle: true,
     sourcemap: true,
-    sourceRoot: path.relative(path.dirname(options.from), "."),
     legalComments: "inline",
     minify: process.argv.includes("--optimize"),
     plugins: [

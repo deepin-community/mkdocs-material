@@ -1,7 +1,3 @@
----
-status: new
----
-
 # Setting up social cards
 
 Material for MkDocs can automatically create beautiful social cards for your
@@ -29,6 +25,7 @@ Social card of our [formatting] reference
   </figcaption>
 </figure>
 
+  [default layouts]: ../plugins/social.md#layouts
   [custom layouts]: #customization
   [formatting]: ../reference/formatting.md
   [Layout default variant]: ../assets/screenshots/social-cards-variant.png
@@ -40,6 +37,7 @@ Social card of our [formatting] reference
 <!-- md:version 8.5.0 -->
 <!-- md:plugin -->
 <!-- md:flag experimental -->
+<!-- md:demo create-social-cards -->
 
 The built-in social plugin automatically generate a custom preview image for
 each page. Install all [dependencies for image processing] and add the
@@ -52,13 +50,13 @@ plugins:
 
 For a list of all settings, please consult the [plugin documentation].
 
-  [plugin documentation]: ../plugins/blog.md
+  [plugin documentation]: ../plugins/social.md
 
 !!! info "The [`site_url`][site_url] setting must be set"
 
     Note that you must set [`site_url`][site_url] when using the social plugin,
     or the generated cards will not be correctly linked. Social media services
-    like Twitter and Facebook demand that social previews point to an absolute
+    like X and Facebook demand that social previews point to an absolute
     URL, which the plugin can only compute when [`site_url`][site_url] is set.
     Example:
 
@@ -124,6 +122,8 @@ comes with CJK characters, e.g. one from the `Noto Sans` font family:
           cards_layout_options:
             font_family: Noto Sans KR
     ```
+
+  [font]: changing-the-fonts.md#regular-font
 
 ### Changing the layout
 
@@ -304,7 +304,7 @@ layers:
 ```
 
 If the `size` is omitted, it defaults to the size of the layout. If the `offset`
-is omitted, it defaults to the top left corner, which is the defaut `origin`.
+is omitted, it defaults to the top left corner, which is the default `origin`.
 Saving the layout and reloading renders:
 
 ![Layer size]
@@ -314,6 +314,7 @@ mode in `mkdocs.yml`. The top left shows the layer index and offset, which is
 useful for alignment and composition.
 
   [Layer size]: ../assets/screenshots/social-cards-layer-size.png
+  [debug]: ../plugins/social.md#debugging
 
 #### Origin
 
@@ -594,7 +595,7 @@ This will add two circles to the background:
 ### Tags
 
 The new [built-in social plugin] gives full flexibility of the meta tags that
-are added to your site, which are necessary to instruct services like Twitter
+are added to your site, which are necessary to instruct services like X
 or Discord how to display your social card. All default layouts use the following
 set of tags, which you can copy to your layout and adapt:
 
@@ -623,12 +624,12 @@ tags:
   og:url: "{{ page.canonical_url }}"
 
   twitter:card: summary_large_image
-  twitter.title: *page_title_with_site_name
+  twitter:title: *page_title_with_site_name
   twitter:description: *page_description
   twitter:image: "{{ image.url }}"
 ```
 
-Note that this examples makes use of [YAML anchors] to minify repetition. The
+Note that this example makes use of [YAML anchors] to minify repetition. The
  `definitions` property is solely intended for the definition on aliases that
  can then be referenced with anchors.
 

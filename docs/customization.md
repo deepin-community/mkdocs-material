@@ -54,6 +54,29 @@ extra_javascript:
   - javascripts/extra.js
 ```
 
+??? tip "How to integrate with third-party JavaScript libraries"
+
+    It is likely that you will want to run your JavaScript code only
+    once the page has been fully loaded by the browser. This means
+    installing a callback function subscribing to events on the
+    `document$` observable exported by Material for MkDocs.
+    Using the `document$` observable is particularly important if you
+    are using [instant loading] since it will not result in a page
+    refresh in the browser - but subscribers on the observable will be
+    notified.
+
+    ``` javascript
+    document$.subscribe(function() {
+      console.log("Initialize third-party libraries here")
+    })
+    ```
+
+    `document$` is an [RxJS Observable] and you can call the `subscribe()`
+    method any number of times to attach different functionality.
+
+  [instant loading]: setup/setting-up-navigation.md/#instant-loading
+  [RxJS Observable]: https://rxjs.dev/api/index/class/Observable
+
 ## Extending the theme
 
 If you want to alter the HTML source (e.g. add or remove some parts), you can
@@ -61,7 +84,7 @@ extend the theme. MkDocs supports [theme extension], an easy way to override
 parts of Material for MkDocs without forking from git. This ensures that you
 can update to the latest version more easily.
 
-  [theme extension]: https://www.mkdocs.org/user-guide/styling-your-docs/#using-the-theme-custom_dir
+  [theme extension]: https://www.mkdocs.org/user-guide/customizing-your-theme/#using-the-theme-custom_dir
 
 ### Setup and theme structure
 
@@ -116,6 +139,7 @@ assets may also be put in the `overrides` directory:
 │  ├─ pagination.html                  # Pagination (used for blog)
 │  ├─ palette.html                     # Color palette toggle
 │  ├─ post.html                        # Blog post excerpt
+│  ├─ progress.html                    # Progress indicator
 │  ├─ search.html                      # Search interface
 │  ├─ social.html                      # Social links
 │  ├─ source.html                      # Repository information
@@ -124,7 +148,8 @@ assets may also be put in the `overrides` directory:
 │  ├─ tabs-item.html                   # Tabs navigation item
 │  ├─ tags.html                        # Tags
 │  ├─ toc.html                         # Table of contents
-│  └─ toc-item.html                    # Table of contents item
+│  ├─ toc-item.html                    # Table of contents item
+│  └─ top.html                         # Back-to-top button
 ├─ 404.html                            # 404 error page
 ├─ base.html                           # Base template
 ├─ blog.html                           # Blog index page
@@ -180,7 +205,7 @@ Then, e.g. to override the site title, add the following lines to `main.html`:
 ```
 
 If you intend to __add__ something to a block rather than to replace it
-altogether with new content, use `{{ super() }}` inside the block to include the 
+altogether with new content, use `{{ super() }}` inside the block to include the
 original block content. This is particularly useful when adding third-party
 scripts to your docs, e.g.
 
@@ -237,12 +262,37 @@ directly in the source of the theme and recompile it.
 
 ### Environment setup
 
-First, clone the repository:
+First, clone the repository for the edition you want to work on. If
+you want to clone the Insiders repository, you need to become a
+sponsor first to gain access.
 
-```
-git clone https://github.com/squidfunk/mkdocs-material
-cd mkdocs-material
-```
+  [Insiders]: insiders/index.md
+
+=== "Material for MkDocs"
+
+    ```
+    git clone https://github.com/squidfunk/mkdocs-material
+    cd mkdocs-material
+    ```
+
+=== "Insiders"
+
+    You will need to have a GitHub access token [as described in the
+    Insiders documentation] and make it available in the `$GH_TOKEN`
+    variable.
+
+    ``` sh
+    git clone https://${GH_TOKEN}@github.com/squidfunk/mkdocs-material-insiders.git # (1)!
+    ```
+
+    1.  If you are using SSH keys for authenticating with GitHub, you can
+        clone Insiders with this command:
+
+        ```
+        git clone git@github.com:squidfunk/mkdocs-material-insiders.git
+        ```
+
+    [as described in the Insiders documentation]: insiders/getting-started.md#requirements
 
 Next, create a new [Python virtual environment][venv] and
 [activate][venv-activate] it:
@@ -252,17 +302,44 @@ python -m venv venv
 source venv/bin/activate
 ```
 
+!!! note "Ensure pip always runs in a virtual environment"
+
+    If you set the environment variable `PIP_REQUIRE_VIRTUALENV` to
+    `true`, `pip` will refuse to install anything outside a virtual
+    environment. Forgetting to activate a `venv` can be very annoying
+    as it will install all sorts of things outside virtual
+    environments over time, possibly leading to further errors. So,
+    you may want to add this to your `.bashrc` or `.zshrc` and
+    re-start your shell:
+
+    ```
+    export PIP_REQUIRE_VIRTUALENV=true
+    ```
+
   [venv]: https://docs.python.org/3/library/venv.html
   [venv-activate]: https://docs.python.org/3/library/venv.html#how-venvs-work
 
 Then, install all Python dependencies:
 
-```
-pip install -e .
-pip install mkdocs-minify-plugin
-pip install mkdocs-redirects
-pip install nodeenv
-```
+=== "Material for MkDocs"
+
+    ```
+    pip install -e ".[recommended]"
+    pip install nodeenv
+    ```
+
+=== "Insiders"
+
+    ```
+    pip install -e ".[recommended, imaging]"
+    pip install nodeenv
+    ```
+
+    In addition, you will need to install the `cairo` and `pngquant` libraries in your
+    system, as described in the [image processing] requirements guide.
+
+    [image processing]: plugins/requirements/image-processing.md
+
 
 Finally, install the [Node.js] LTS version into the Python virtual environment
 and install all Node.js dependencies:

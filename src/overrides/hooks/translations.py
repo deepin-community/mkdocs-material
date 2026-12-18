@@ -1,4 +1,4 @@
-# Copyright (c) 2016-2023 Martin Donath <martin.donath@squidfunk.com>
+# Copyright (c) 2016-2025 Martin Donath <martin.donath@squidfunk.com>
 
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to
@@ -21,7 +21,7 @@
 import os
 import re
 
-from glob import glob
+from glob import iglob
 from mkdocs.config.defaults import MkDocsConfig
 from mkdocs.structure.pages import Page
 from urllib.parse import urlencode, urlparse
@@ -40,7 +40,7 @@ def on_page_markdown(markdown: str, *, page: Page, config: MkDocsConfig, files):
     # Collect all existing languages
     names: dict[str, str] = {}
     known: dict[str, dict[str, str]] = {}
-    for path in glob("src/templates/partials/languages/*.html"):
+    for path in iglob("src/templates/partials/languages/*.html"):
         with open(path, "r", encoding = "utf-8") as f:
             data = f.read()
 
@@ -124,8 +124,9 @@ def on_page_markdown(markdown: str, *, page: Page, config: MkDocsConfig, files):
 # -----------------------------------------------------------------------------
 
 # Map ISO 639-1 (languages) to ISO 3166 (countries)
-countries = dict({
+countries = {
     "af": "za",
+    "az": "az",
     "ar": "ae",
     "be": "by",
     "bg": "bg",
@@ -174,6 +175,7 @@ countries = dict({
     "ru": "ru",
     "sa": "in",
     "sh": "rs",
+    "sq": "al",
     "si": "lk",
     "sk": "sk",
     "sl": "si",
@@ -181,6 +183,7 @@ countries = dict({
     "sv": "se",
     "te": "in",
     "th": "th",
+    "ta": "in",
     "tl": "ph",
     "tr": "tr",
     "uk": "ua",
@@ -190,4 +193,4 @@ countries = dict({
     "zh": "cn",
     "zh-Hant": "cn",
     "zh-TW": "tw"
-})
+}
