@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2016-2023 Martin Donath <martin.donath@squidfunk.com>
+ * Copyright (c) 2016-2025 Martin Donath <martin.donath@squidfunk.com>
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to
@@ -65,6 +65,7 @@ import {
   mountHeader,
   mountHeaderTitle,
   mountPalette,
+  mountProgress,
   mountSearch,
   mountSearchHiglight,
   mountSidebar,
@@ -77,10 +78,11 @@ import {
 import {
   SearchIndex,
   setupClipboardJS,
-  setupInstantLoading,
+  setupInstantNavigation,
   setupVersionSelector
 } from "./integrations"
 import {
+  patchEllipsis,
   patchIndeterminate,
   patchScrollfix,
   patchScrolllock
@@ -143,9 +145,12 @@ const index$ = document.forms.namedItem("search")
 const alert$ = new Subject<string>()
 setupClipboardJS({ alert$ })
 
-/* Set up instant loading, if enabled */
+/* Set up progress indicator */
+const progress$ = new Subject<number>()
+
+/* Set up instant navigation, if enabled */
 if (feature("navigation.instant"))
-  setupInstantLoading({ location$, viewport$ })
+  setupInstantNavigation({ location$, viewport$, progress$ })
     .subscribe(document$)
 
 /* Set up version selector */
@@ -195,6 +200,7 @@ keyboard$
     })
 
 /* Set up patches */
+patchEllipsis({ viewport$, document$ })
 patchIndeterminate({ document$, tablet$ })
 patchScrollfix({ document$ })
 patchScrolllock({ viewport$, tablet$ })
@@ -219,13 +225,13 @@ const control$ = merge(
   ...getComponentElements("dialog")
     .map(el => mountDialog(el, { alert$ })),
 
-  /* Header */
-  ...getComponentElements("header")
-    .map(el => mountHeader(el, { viewport$, header$, main$ })),
-
   /* Color palette */
   ...getComponentElements("palette")
     .map(el => mountPalette(el)),
+
+  /* Progress bar */
+  ...getComponentElements("progress")
+    .map(el => mountProgress(el, { progress$ })),
 
   /* Search */
   ...getComponentElements("search")
@@ -253,6 +259,10 @@ const content$ = defer(() => merge(
       ? mountSearchHiglight(el, { index$, location$ })
       : EMPTY
     ),
+
+  /* Header */
+  ...getComponentElements("header")
+    .map(el => mountHeader(el, { viewport$, header$, main$ })),
 
   /* Header title */
   ...getComponentElements("header-title")
@@ -304,4 +314,5 @@ window.tablet$    = tablet$            /* Media tablet observable */
 window.screen$    = screen$            /* Media screen observable */
 window.print$     = print$             /* Media print observable */
 window.alert$     = alert$             /* Alert subject */
+window.progress$  = progress$          /* Progress indicator subject */
 window.component$ = component$         /* Component observable */

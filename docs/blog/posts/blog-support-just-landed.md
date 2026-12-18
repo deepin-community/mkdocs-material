@@ -7,7 +7,7 @@ description: >
 categories:
   - Blog
 links:
-  - Getting started with Insiders: insiders/getting-started.md#requirements
+  - setup/setting-up-a-blog.md
   - plugins/blog.md
 ---
 
@@ -36,27 +36,9 @@ If you want to build a blog alongside your documentation, please refer to
 
 ## Quick start
 
-### Setting up Insiders
-
-Before we can start bootstrapping a blog and [write our first post], we need to
-set up [Insiders], since the [built-in blog plugin] is currently reserved to
-sponsors. Without the funds this project receives through sponsorships, this
-plugin wouldn't exist. Three steps are necessary:
-
-1.  [Subscribe to a monthly sponsorship]
-2.  [Create a personal access token]
-3.  [Install Insiders]
-
-  [write our first post]: #writing-your-first-post
-  [Insiders]: ../../insiders/index.md
-  [Subscribe to a monthly sponsorship]: ../../insiders/index.md#how-to-become-a-sponsor
-  [Create a personal access token]: ../../insiders/getting-started.md#requirements
-  [Install Insiders]: ../../insiders/getting-started.md#installation
-
 ### Creating a standalone blog
 
-After Insiders is installed, you can bootstrap a new project using the `mkdocs`
-executable:
+You can bootstrap a new project using the `mkdocs` executable:
 
 ```
 mkdocs new .
@@ -84,7 +66,6 @@ theme:
   features:
     - navigation.sections
 plugins:
-  - meta
   - blog:
       blog_dir: . # (1)!
   - search
@@ -97,7 +78,7 @@ nav:
     project, and not in a subdirectory. For more information, see the
     [`blog_dir`][blog_dir] configuration option.
 
-  [blog_dir]: ../../setup/setting-up-a-blog.md#+blog.blog_dir
+  [blog_dir]: ../../plugins/blog.md#config.blog_dir
 
 #### Blog setup
 
@@ -201,12 +182,12 @@ which allow for fine-tuning the output. You can configure post slugs, general
 behavior and much more.
 
   [exact same Markdown flavor]: ../../reference/index.md
-  [post slugs]: ../../setup/setting-up-a-blog.md#+blog.post_url_format
-  [draft]: ../../setup/setting-up-a-blog.md#drafts
-  [This behavior can be changed]: ../../setup/setting-up-a-blog.md#+blog.draft
+  [post slugs]: ../../plugins/blog.md#config.post_url_format
+  [draft]: ../../plugins/blog.md#meta.draft
+  [This behavior can be changed]: ../../plugins/blog.md#config.draft
   [live preview server]: ../../creating-your-site.md#previewing-as-you-write
-  [archive]: ../../setup/setting-up-a-blog.md#archive
-  [category]: ../../setup/setting-up-a-blog.md#categories
+  [archive]: ../../plugins/blog.md#config.archive
+  [category]: ../../plugins/blog.md#config.categories
   [Blog]: blog-support-just-landed/blog.png
   [Blog post]: blog-support-just-landed/blog-post.png
   [Adding an excerpt]: ../../setup/setting-up-a-blog.md#adding-an-excerpt

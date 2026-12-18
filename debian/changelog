@@ -1,3 +1,62 @@
+mkdocs-material (9.6.4-1) unstable; urgency=medium
+
+  * QA upload.
+  * New upstream release.
+
+ -- Boyuan Yang <byang@debian.org>  Sun, 16 Feb 2025 10:06:55 -0500
+
+mkdocs-material (9.6.2-1) unstable; urgency=medium
+
+  * QA upload.
+  * New upstream release.
+  * debian/copyright: Refresh information.
+
+ -- Boyuan Yang <byang@debian.org>  Thu, 06 Feb 2025 15:20:03 -0500
+
+mkdocs-material (9.6.1-1) unstable; urgency=medium
+
+  * QA upload.
+  * New upstream release.
+  * debian/copyright: Refresh information.
+  * debian/mkdocs-material.lintian-overrides: Added.
+
+ -- Boyuan Yang <byang@debian.org>  Sun, 02 Feb 2025 09:43:56 -0500
+
+mkdocs-material (9.5.50-1) unstable; urgency=medium
+
+  * QA upload.
+  * New upstream release.
+
+ -- Boyuan Yang <byang@debian.org>  Fri, 24 Jan 2025 14:58:31 -0500
+
+mkdocs-material (9.5.49-1) unstable; urgency=medium
+
+  * QA upload.
+  * New upstream release requiring mkdocs 1.6.x.
+  * debian/control: Bump version requirement for mkdocs.
+  * debian/control: Add missing build-dep python3-pymdownx.
+
+ -- Boyuan Yang <byang@debian.org>  Thu, 02 Jan 2025 11:47:26 -0500
+
+mkdocs-material (9.5.18-1) unstable; urgency=medium
+
+  * QA upload.
+  * New upstream release.
+    + The last upstream release compatible with mkdocs 1.5.x.
+  * debian/control: Add new build-dependencies.
+    + We still miss pypi:pymdown-extensions.
+
+ -- Boyuan Yang <byang@debian.org>  Sat, 27 Apr 2024 22:55:02 -0400
+
+mkdocs-material (9.4.0-3) unstable; urgency=medium
+
+  * QA upload.
+  * debian/control: Add build-dependency on python3-paginate.
+    (Closes: #1063875)
+  * debian/control: Bump Standards-Version to 4.7.0.
+
+ -- Boyuan Yang <byang@debian.org>  Sat, 27 Apr 2024 22:30:45 -0400
+
 mkdocs-material (9.4.0-2) unstable; urgency=medium
 
   * orphan

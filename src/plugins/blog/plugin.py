@@ -1,4 +1,4 @@
-# Copyright (c) 2016-2023 Martin Donath <martin.donath@squidfunk.com>
+# Copyright (c) 2016-2025 Martin Donath <martin.donath@squidfunk.com>
 
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to
@@ -25,26 +25,30 @@ import os
 import posixpath
 import yaml
 
-from babel.dates import format_date
-from datetime import datetime
+from babel.dates import format_date, format_datetime
+from copy import copy
+from datetime import datetime, timezone
+from jinja2 import pass_context
+from jinja2.runtime import Context
 from mkdocs.config.defaults import MkDocsConfig
 from mkdocs.exceptions import PluginError
 from mkdocs.plugins import BasePlugin, event_priority
 from mkdocs.structure import StructureItem
 from mkdocs.structure.files import File, Files, InclusionLevel
-from mkdocs.structure.nav import Navigation, Section
+from mkdocs.structure.nav import Link, Navigation, Section
 from mkdocs.structure.pages import Page
+from mkdocs.structure.toc import AnchorLink, TableOfContents
 from mkdocs.utils import copy_file, get_relative_url
 from paginate import Page as Pagination
 from shutil import rmtree
 from tempfile import mkdtemp
+from urllib.parse import urlparse
 from yaml import SafeLoader
 
 from .author import Authors
 from .config import BlogConfig
 from .readtime import readtime
-from .structure import Archive, Category, Excerpt, Post, View
-from .templates import url_filter
+from .structure import Archive, Category, Excerpt, Post, Reference, View
 
 # -----------------------------------------------------------------------------
 # Classes
@@ -110,7 +114,7 @@ class BlogPlugin(BasePlugin[BlogConfig]):
         root = posixpath.normpath(self.config.blog_dir)
         site = config.site_dir
 
-        # Compute path to posts directory
+        # Compute and normalize path to posts directory
         path = self.config.post_dir.format(blog = root)
         path = posixpath.normpath(path)
 
@@ -136,19 +140,22 @@ class BlogPlugin(BasePlugin[BlogConfig]):
 
         # Generate views for archive
         if self.config.archive:
-            views = self._generate_archive(config, files)
-            self.blog.views.extend(views)
+            self.blog.views.extend(
+                self._generate_archive(config, files)
+            )
 
         # Generate views for categories
         if self.config.categories:
-            views = self._generate_categories(config, files)
-            self.blog.views.extend(views)
+            self.blog.views.extend(sorted(
+                self._generate_categories(config, files),
+                key = lambda view: view.name,
+                reverse = False
+            ))
 
         # Generate pages for views
         if self.config.pagination:
             for view in self._resolve_views(self.blog):
                 for page in self._generate_pages(view, config, files):
-                    page.file.inclusion = InclusionLevel.EXCLUDED
                     view.pages.append(page)
 
         # Ensure that entrypoint is always included in navigation
@@ -163,29 +170,14 @@ class BlogPlugin(BasePlugin[BlogConfig]):
         if not self.config.enabled:
             return
 
-        # Hack: since MkDocs will always create a page for the entrypoint even
-        # though we already created it in `on_files`, we must replace the page
-        # that MkDocs created with the entrypoint we already have on our hands.
-        # Hopefully, this hack can be removed soon - see https://t.ly/9nehI
-        page = self.blog.file.page
-        self._attach_at(page.parent, page, self.blog)
-
-        # Hack: update page instances in navigation - this can also be removed
-        # once an already open pull request is merged - see https://t.ly/9C_Kz
-        for page in [self.blog, *self.blog.posts, *self.blog.views]:
-            assert isinstance(page, Page)
-
-            # Check if the page that we generated is identical to the page that
-            # is associated with the file - if it is, we're good
-            temp = page.file.page
-            if not temp or temp == page:
-                continue
-
-            # If not, MkDocs overwrote our page with a new instance, which we
-            # need to replace with the one we generated
-            page.file.page = page
-            for items in [self._resolve_siblings(page, nav), nav.pages]:
-                items[items.index(temp)] = page
+        # If we're not building a standalone blog, the entrypoint will always
+        # have a parent when it is included in the navigation. The parent is
+        # essential to correctly resolve the location where the archive and
+        # category views are attached. If the entrypoint doesn't have a parent,
+        # we know that the author did not include it in the navigation, so we
+        # explicitly mark it as not included.
+        if not self.blog.parent and self.config.blog_dir != ".":
+            self.blog.file.inclusion = InclusionLevel.NOT_IN_NAV
 
         # Attach posts to entrypoint without adding them to the navigation, so
         # that the entrypoint is considered to be the active page for each post
@@ -195,8 +187,9 @@ class BlogPlugin(BasePlugin[BlogConfig]):
 
         # Revert temporary exclusion of views from navigation
         for view in self._resolve_views(self.blog):
+            view.file.inclusion = self.blog.file.inclusion
             for page in view.pages:
-                page.file.inclusion = InclusionLevel.INCLUDED
+                page.file.inclusion = self.blog.file.inclusion
 
         # Attach views for archive
         if self.config.archive:
@@ -204,7 +197,8 @@ class BlogPlugin(BasePlugin[BlogConfig]):
             views = [_ for _ in self.blog.views if isinstance(_, Archive)]
 
             # Attach and link views for archive
-            self._attach_to(self.blog, Section(title, views), nav)
+            if self.blog.file.inclusion.is_in_nav():
+                self._attach_to(self.blog, Section(title, views), nav)
 
         # Attach views for categories
         if self.config.categories:
@@ -212,7 +206,7 @@ class BlogPlugin(BasePlugin[BlogConfig]):
             views = [_ for _ in self.blog.views if isinstance(_, Category)]
 
             # Attach and link views for categories, if any
-            if views:
+            if self.blog.file.inclusion.is_in_nav() and views:
                 self._attach_to(self.blog, Section(title, views), nav)
 
         # Attach pages for views
@@ -273,13 +267,12 @@ class BlogPlugin(BasePlugin[BlogConfig]):
         # is not already present, so we can remove footnotes or other content
         # from the excerpt without affecting the content of the excerpt
         if separator not in page.markdown:
-            path = page.file.src_path
             if self.config.post_excerpt == "required":
+                docs = os.path.relpath(config.docs_dir)
+                path = os.path.relpath(page.file.abs_src_path, docs)
                 raise PluginError(
-                    f"Couldn't find '{separator}' separator in '{path}'"
+                    f"Couldn't find '{separator}' in post '{path}' in '{docs}'"
                 )
-            else:
-                page.markdown += f"\n\n{separator}"
 
         # Create excerpt for post and inherit authors and categories - excerpts
         # can contain a subset of the authors and categories of the post
@@ -308,13 +301,37 @@ class BlogPlugin(BasePlugin[BlogConfig]):
         if not self.config.enabled:
             return
 
+        # Transform links to point to posts and pages
+        for post in self.blog.posts:
+            self._generate_links(post, config, files)
+
         # Filter for formatting dates related to posts
         def date_filter(date: datetime):
             return self._format_date_for_post(date, config)
 
+        # Fetch URL template filter from environment - the filter might
+        # be overridden by other plugins, so we must retrieve and wrap it
+        url_filter = env.filters["url"]
+
+        # Patch URL template filter to add support for paginated views, i.e.,
+        # that paginated views never link to themselves but to the main view
+        @pass_context
+        def url_filter_with_pagination(context: Context, url: str | None):
+            page = context["page"]
+
+            # If the current page is a view, check if the URL links to the page
+            # itself, and replace it with the URL of the main view
+            if isinstance(page, View):
+                view = self._resolve_original(page)
+                if page.url == url:
+                    url = view.url
+
+            # Forward to original template filter
+            return url_filter(context, url)
+
         # Register custom template filters
         env.filters["date"] = date_filter
-        env.filters["url"]  = url_filter
+        env.filters["url"]  = url_filter_with_pagination
 
     # Prepare view for rendering (run latest) - views are rendered last, as we
     # need to mutate the navigation to account for pagination. The main problem
@@ -331,16 +348,6 @@ class BlogPlugin(BasePlugin[BlogConfig]):
         if view not in self._resolve_views(self.blog):
             return
 
-        # If the current view is paginated, replace and rewire it - the current
-        # view temporarily becomes the main view, and is reset after rendering
-        assert isinstance(view, View)
-        if view != page:
-            prev = view.pages[view.pages.index(page) - 1]
-
-            # Replace previous page with current page
-            items = self._resolve_siblings(view, nav)
-            items[items.index(prev)] = page
-
         # Render excerpts and prepare pagination
         posts, pagination = self._render(page)
 
@@ -355,26 +362,6 @@ class BlogPlugin(BasePlugin[BlogConfig]):
         # Assign posts and pagination to context
         context["posts"]      = posts
         context["pagination"] = pager if pagination else None
-
-    # After rendering a paginated view, replace the URL of the paginated view
-    # with the URL of the original view - since we need to replace the original
-    # view with a paginated view in `on_page_context` for correct resolution of
-    # the active state, we must fix the paginated view URLs after rendering
-    def on_post_page(self, output, *, page, config):
-        if not self.config.enabled:
-            return
-
-        # Skip if page is not a view managed by this instance - this plugin has
-        # support for multiple instances, which is why this check is necessary
-        view = self._resolve_original(page)
-        if view not in self._resolve_views(self.blog):
-            return
-
-        # If the current view is paginated, replace the URL of the paginated
-        # view with the URL of the original view - see https://t.ly/Yeh-P
-        assert isinstance(view, View)
-        if view != page:
-            page.file.url = view.file.url
 
     # Remove temporary directory on shutdown
     def on_shutdown(self):
@@ -393,7 +380,7 @@ class BlogPlugin(BasePlugin[BlogConfig]):
         # and must be explicitly enabled by the author.
         if not isinstance(post.config.draft, bool):
             if self.config.draft_if_future_date:
-                return post.config.date.created > datetime.now()
+                return post.config.date.created > datetime.now(timezone.utc)
 
         # Post might be a draft
         return bool(post.config.draft)
@@ -483,7 +470,7 @@ class BlogPlugin(BasePlugin[BlogConfig]):
             return config.authors
 
         # Open file and parse as YAML
-        with open(file, encoding = "utf-8") as f:
+        with open(file, encoding = "utf-8-sig") as f:
             config.config_file_path = os.path.abspath(file)
             try:
                 config.load_dict(yaml.load(f, SafeLoader) or {})
@@ -498,19 +485,6 @@ class BlogPlugin(BasePlugin[BlogConfig]):
 
         # Validate authors and throw if errors occurred
         errors, warnings = config.validate()
-        if not config.authors and warnings:
-            log.warning(
-                f"Action required: the format of the authors file changed.\n"
-                f"All authors must now be located under the 'authors' key.\n"
-                f"Please adjust '{file}' to match:\n"
-                f"\n"
-                f"authors:\n"
-                f"  squidfunk:\n"
-                f"    avatar: https://avatars.githubusercontent.com/u/932156\n"
-                f"    description: Creator\n"
-                f"    name: Martin Donath\n"
-                f"\n"
-            )
         for _, w in warnings:
             log.warning(w)
         for _, e in errors:
@@ -541,7 +515,7 @@ class BlogPlugin(BasePlugin[BlogConfig]):
 
     # Resolve original page or view (e.g. for paginated views)
     def _resolve_original(self, page: Page):
-        if isinstance(page, View):
+        if isinstance(page, View) and page.pages:
             return page.pages[0]
         else:
             return page
@@ -560,17 +534,19 @@ class BlogPlugin(BasePlugin[BlogConfig]):
 
             # Create file for view, if it does not exist
             file = files.get_file_from_path(path)
-            if not file or self.temp_dir not in file.abs_src_path:
+            if not file:
                 file = self._path_to_file(path, config)
                 files.append(file)
 
                 # Create file in temporary directory
                 self._save_to_file(file.abs_src_path, f"# {name}")
 
-            # Create and yield view - we don't explicitly set the title of
-            # the view, so authors can override them in the page's content
+            # Temporarily remove view from navigation
+            file.inclusion = InclusionLevel.EXCLUDED
+
+            # Create and yield view
             if not isinstance(file.page, Archive):
-                yield Archive(None, file, config)
+                yield Archive(name, file, config)
 
             # Assign post to archive
             assert isinstance(file.page, Archive)
@@ -595,17 +571,19 @@ class BlogPlugin(BasePlugin[BlogConfig]):
 
                 # Create file for view, if it does not exist
                 file = files.get_file_from_path(path)
-                if not file or self.temp_dir not in file.abs_src_path:
+                if not file:
                     file = self._path_to_file(path, config)
                     files.append(file)
 
                     # Create file in temporary directory
                     self._save_to_file(file.abs_src_path, f"# {name}")
 
-                # Create and yield view - we don't explicitly set the title of
-                # the view, so authors can override them in the page's content
+                # Temporarily remove view from navigation
+                file.inclusion = InclusionLevel.EXCLUDED
+
+                # Create and yield view
                 if not isinstance(file.page, Category):
-                    yield Category(None, file, config)
+                    yield Category(name, file, config)
 
                 # Assign post to category and vice versa
                 assert isinstance(file.page, Category)
@@ -617,35 +595,105 @@ class BlogPlugin(BasePlugin[BlogConfig]):
     def _generate_pages(self, view: View, config: MkDocsConfig, files: Files):
         yield view
 
-        # Compute base path for pagination - if the given view is an index file,
-        # we need to pop the file name from the base so it's not part of the URL
-        base, _ = posixpath.splitext(view.file.src_uri)
-        if view.file.name == "index":
-            base = posixpath.dirname(base)
-
         # Compute pagination boundaries and create pages - pages are internally
         # handled as copies of a view, as they map to the same source location
         step = self.config.pagination_per_page
         for at in range(step, len(view.posts), step):
-            path = self._format_path_for_pagination(base, 1 + at // step)
+            path = self._format_path_for_pagination(view, 1 + at // step)
 
             # Create file for view, if it does not exist
             file = files.get_file_from_path(path)
-            if not file or self.temp_dir not in file.abs_src_path:
+            if not file:
                 file = self._path_to_file(path, config)
                 files.append(file)
 
                 # Copy file to temporary directory
                 copy_file(view.file.abs_src_path, file.abs_src_path)
 
-            # Create view and attach to previous page
+            # Temporarily remove view from navigation
+            file.inclusion = InclusionLevel.EXCLUDED
+
+            # Create and yield view
             if not isinstance(file.page, View):
-                yield View(None, file, config)
+                yield view.__class__(None, file, config)
 
             # Assign pages and posts to view
             assert isinstance(file.page, View)
             file.page.pages = view.pages
             file.page.posts = view.posts
+
+    # Generate links from the given post to other posts, pages, and sections -
+    # this can only be done once all posts and pages have been parsed
+    def _generate_links(self, post: Post, config: MkDocsConfig, files: Files):
+        if not post.config.links:
+            return
+
+        # Resolve path relative to docs directory for error reporting
+        docs = os.path.relpath(config.docs_dir)
+        path = os.path.relpath(post.file.abs_src_path, docs)
+
+        # Find all links to pages and replace them with references - while all
+        # internal links are processed, external links remain as they are
+        for link in _find_links(post.config.links.items):
+            url = urlparse(link.url)
+            if url.scheme:
+                continue
+
+            # Resolve file for link, and throw if the file could not be found -
+            # authors can link to other pages, as well as to assets or files of
+            # any kind, but it is essential that the file that is linked to is
+            # found, so errors are actually catched and reported
+            file = files.get_file_from_path(url.path)
+            if not file:
+                log.warning(
+                    f"Error reading metadata of post '{path}' in '{docs}':\n"
+                    f"Couldn't find file for link '{url.path}'"
+                )
+                continue
+
+            # If the file linked to is not a page, but an asset or any other
+            # file, we resolve the destination URL and continue
+            if not isinstance(file.page, Page):
+                link.url = file.url
+                continue
+
+            # Cast link to reference
+            link.__class__ = Reference
+            assert isinstance(link, Reference)
+
+            # Assign page title, URL and metadata to link
+            link.title = link.title or file.page.title
+            link.url   = file.page.url
+            link.meta  = copy(file.page.meta)
+
+            # If the link has no fragment, we can continue - if it does, we
+            # need to find the matching anchor in the table of contents
+            if not url.fragment:
+                continue
+
+            # If we're running under dirty reload, MkDocs will reset all pages,
+            # so it's not possible to resolve anchor links. Thus, the only way
+            # to make this work is to skip the entire process of anchor link
+            # resolution in case of a dirty reload.
+            if self.is_dirty:
+                continue
+
+            # Resolve anchor for fragment, and throw if the anchor could not be
+            # found - authors can link to any anchor in the table of contents
+            anchor = _find_anchor(file.page.toc, url.fragment)
+            if not anchor:
+                log.warning(
+                    f"Error reading metadata of post '{path}' in '{docs}':\n"
+                    f"Couldn't find anchor '{url.fragment}' in '{url.path}'"
+                )
+
+                # Restore link to original state
+                link.url = url.geturl()
+                continue
+
+            # Append anchor to URL and set subtitle
+            link.url += f"#{anchor.id}"
+            link.meta["subtitle"] = anchor.title
 
     # -------------------------------------------------------------------------
 
@@ -671,7 +719,7 @@ class BlogPlugin(BasePlugin[BlogConfig]):
     def _attach_at(self, parent: StructureItem, host: Page, page: Page):
         self._attach(parent, [host.previous_page, page, host.next_page])
 
-    # Attach a section as a sibling to the given view, make sure it's pages are
+    # Attach a section as a sibling to the given view, make sure its pages are
     # part of the navigation, and ensure all pages are linked correctly
     def _attach_to(self, view: View, section: Section, nav: Navigation):
         section.parent = view.parent
@@ -798,10 +846,19 @@ class BlogPlugin(BasePlugin[BlogConfig]):
         return posixpath.join(self.config.blog_dir, f"{path}.md")
 
     # Format path for pagination
-    def _format_path_for_pagination(self, base: str, page: int):
+    def _format_path_for_pagination(self, view: View, page: int):
         path = self.config.pagination_url_format.format(
             page = page
         )
+
+        # Compute base path for pagination - if the given view is an index file,
+        # we need to pop the file name from the base so it's not part of the URL
+        # and we need to append `index` to the path, so the paginated view is
+        # also an index page - see https://t.ly/71MKF
+        base, _ = posixpath.splitext(view.file.src_uri)
+        if view.is_index:
+            base = posixpath.dirname(base)
+            path = posixpath.join(path, "index")
 
         # Normalize path and strip slashes at the beginning and end
         path = posixpath.normpath(path.strip("/"))
@@ -809,10 +866,16 @@ class BlogPlugin(BasePlugin[BlogConfig]):
 
     # -------------------------------------------------------------------------
 
-    # Format date
+    # Format date - if the given format string refers to a predefined format,
+    # we format the date without a time component in order to keep sane default
+    # behavior, since authors will not expect time to be relevant for most posts
+    # as by our assumptions - see https://t.ly/Yi7ZC
     def _format_date(self, date: datetime, format: str, config: MkDocsConfig):
-        locale = config.theme["language"]
-        return format_date(date, format = format, locale = locale)
+        locale: str = config.theme["language"].replace("-", "_")
+        if format in ["full", "long", "medium", "short"]:
+            return format_date(date, format = format, locale = locale)
+        else:
+            return format_datetime(date, format = format, locale = locale)
 
     # Format date for post
     def _format_date_for_post(self, date: datetime, config: MkDocsConfig):
@@ -872,7 +935,7 @@ class BlogPlugin(BasePlugin[BlogConfig]):
     # Create a file with the given content on disk
     def _save_to_file(self, path: str, content: str):
         os.makedirs(os.path.dirname(path), exist_ok = True)
-        with open(path, "w") as f:
+        with open(path, "w", encoding = "utf-8") as f:
             f.write(content)
 
     # -------------------------------------------------------------------------
@@ -886,6 +949,35 @@ class BlogPlugin(BasePlugin[BlogConfig]):
 
         # Translate placeholder
         return template.module.t(key)
+
+# -----------------------------------------------------------------------------
+# Helper functions
+# -----------------------------------------------------------------------------
+
+# Find all links in the given list of items
+def _find_links(items: list[StructureItem]):
+    for item in items:
+
+        # Resolve link
+        if isinstance(item, Link):
+            yield item
+
+        # Resolve sections recursively
+        if isinstance(item, Section):
+            for item in _find_links(item.children):
+                assert isinstance(item, Link)
+                yield item
+
+# Find anchor in table of contents for the given id
+def _find_anchor(toc: TableOfContents, id: str):
+    for anchor in toc:
+        if anchor.id == id:
+            return anchor
+
+        # Resolve anchors recursively
+        anchor = _find_anchor(anchor.children, id)
+        if isinstance(anchor, AnchorLink):
+            return anchor
 
 # -----------------------------------------------------------------------------
 # Data
